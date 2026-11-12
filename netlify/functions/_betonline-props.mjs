@@ -51,3 +51,41 @@ export function liveClassification(input={},previous={}){
   if(value!==null&&typeof previous.isLiveBet==='boolean'&&value!==previous.isLiveBet)throw Error('Live-bet classification conflicts with saved wager');
   return value??(typeof previous.isLiveBet==='boolean'?previous.isLiveBet:null);
 }
+
+// A compact Future/Prop can contain two requirements despite its source type.
+// Require the complete suffix and matching team identities; never discard it.
+function compoundFromText(value, parseProp) {
+  const text=String(value||'').trim().replace(/^Description:\s*/i,'');
+  const m=text.match(/^(.+?)\s*,?\s+to win:\s*([A-Z]{2,5})\s*\(([A-Z]{2,5})\s*@\s*([A-Z]{2,5})\)\s*$/i);
+  if(!m)return null;
+  const prop=parseProp(m[1]);if(!prop)return null;
+  const winner=m[2].toUpperCase(),away=m[3].toUpperCase(),home=m[4].toUpperCase();
+  const playerTeam=prop.playerTeam||prop.player_team;
+  if(away===home||![away,home].includes(winner)||![away,home].includes(playerTeam))return null;
+  const gameText=away+' at '+home;
+  return {structure:'same_game_parlay',market:'parlay',gameText,awayTeam:away,homeTeam:home,
+    legs:[{...prop,gameText,awayTeam:away,homeTeam:home,legNumber:1},
+      {market:'moneyline',selection:winner,period:'game',gameText,awayTeam:away,homeTeam:home,legNumber:2}]};
+}
+
+export function recoverCompoundRow(row) {
+  if(!/^Future\/Prop$/i.test(row.type||''))return null;
+  let detail={};try{detail=JSON.parse(row.raw_detail_json||'{}')}catch{}
+  const sources=[row.description,row.raw_selection,row.expanded_text,row.raw_row,detail.description_raw,detail.expanded_panel_raw,detail.collapsed_row_raw];
+  const lines=sources.filter(s=>typeof s==='string').flatMap(s=>s.split(/\r?\n/)).filter(s=>/to win:/i.test(s)&&!/^\s*to win:\s*$/i.test(s));
+  if(!lines.length)return null;
+  const candidates=lines.map(s=>compoundFromText(s,parseLine));
+  if(candidates.some(x=>!x))throw Error('Incomplete compound prop/winner description; review both wager conditions');
+  const first=candidates[0];
+  const terms=x=>JSON.stringify([x.awayTeam,x.homeTeam,x.legs.map(l=>[l.market,l.player,l.playerTeam,l.propType,l.side,l.line,l.selection?.toLowerCase()])]);
+  if(candidates.some(x=>terms(x)!==terms(first)))throw Error('Conflicting compound wager descriptions; review both conditions');
+  if(row.market&&!['unknown','parlay'].includes(row.market))throw Error('Compound wager conflicts with structured market');
+  let legs;try{legs=JSON.parse(row.legs_json||'[]')}catch{throw Error('Unreadable wager legs')}
+  if(!Array.isArray(legs)||row.leg_count&&Number(row.leg_count)!==legs.length)throw Error('Leg count does not match');
+  if(legs.length){
+    const normalized=legs.map(l=>({...l,playerTeam:l.playerTeam||l.player_team,propType:l.propType||l.prop_type}));
+    if(terms({...first,legs:normalized})!==terms(first))throw Error('Compound wager conflicts with structured legs');
+  }
+  const errors=String(row.extraction_error||'').split(';').map(s=>s.trim()).filter(s=>s&&!['Straight bet description missing','Straight bet selection/market not parsed'].includes(s));
+  return {...row,...first,game_text:first.gameText,leg_count:2,legs_json:JSON.stringify(first.legs.map((l,i)=>({...legs[i],...l}))),extraction_error:errors.join('; ')};
+}

@@ -1,5 +1,5 @@
 (async () => {
-  // Porterhaus BetOnline exporter v2026.11.12.1 — verified detail retries and independent live classification
+  // Porterhaus BetOnline exporter v2026.11.12.2 — verified detail retries and independent live classification
   // Based on BetOnline-export-fixed-2026-11-12.txt emailed November 12, 2026.
   // Hardened row expansion, complete player-prop requirements, raw-data
   // preservation, duplicate-looking wager handling, and parser regressions.
@@ -645,6 +645,22 @@
     return null;
   }
 
+// A compact Future/Prop can contain two requirements despite its source type.
+// Require the complete suffix and matching team identities; never discard it.
+function compoundFromText(value, parseProp) {
+  const text=String(value||'').trim().replace(/^Description:\s*/i,'');
+  const m=text.match(/^(.+?)\s*,?\s+to win:\s*([A-Z]{2,5})\s*\(([A-Z]{2,5})\s*@\s*([A-Z]{2,5})\)\s*$/i);
+  if(!m)return null;
+  const prop=parseProp(m[1]);if(!prop)return null;
+  const winner=m[2].toUpperCase(),away=m[3].toUpperCase(),home=m[4].toUpperCase();
+  const playerTeam=prop.playerTeam||prop.player_team;
+  if(away===home||![away,home].includes(winner)||![away,home].includes(playerTeam))return null;
+  const gameText=away+' at '+home;
+  return {structure:'same_game_parlay',market:'parlay',gameText,awayTeam:away,homeTeam:home,
+    legs:[{...prop,gameText,awayTeam:away,homeTeam:home,legNumber:1},
+      {market:'moneyline',selection:winner,period:'game',gameText,awayTeam:away,homeTeam:home,legNumber:2}]};
+}
+
   function parseStraightFromSources(description, rawRow, expandedText, type) {
     const sources = [description, expandedText, rawRow].map(clean).filter(Boolean);
 
@@ -1258,7 +1274,7 @@
   // Requiring this file in Node exposes pure helpers; it never opens a browser
   // or exports account data. The pasted browser script runs normally.
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = {parseStraightFromSources, parsePlayerPropText, parseTraditionalParlay,
+    module.exports = {compoundFromText, parseGamePropDescription, parseStraightFromSources, parsePlayerPropText, parseTraditionalParlay,
       parseCompactParlay, multiLegErrors, readTraditionalPanel, liveClassification,
       parseTraditionalSelection, parseSgpLeg, retryDetail, parserTestFailures};
     return;
@@ -1400,6 +1416,7 @@
     const description =
       expandedDescription || compactDescription || collapsedStraight.description;
 
+    const compound = /^Future\/Prop$/i.test(type) ? compoundFromText(description, parseGamePropDescription) : null;
     const isSgp =
       /same game parlay/i.test(type) ||
       /same game parlay/i.test(targetRaw);
@@ -1460,6 +1477,8 @@
       );
       gameText = straightDetails.game_text || "";
     }
+
+    if(compound){legs=compound.legs;gameText=compound.gameText;straightDetails={market:'parlay',selection:description,period:'game'};}
 
     // League and opponent live in expanded details, not the abbreviated row.
     // Wait for that description to render independently from the summary.
@@ -1530,6 +1549,7 @@
           .replace(/^Comment:\s*/i, "")
           .trim(),
 
+      structure: compound ? 'same_game_parlay' : '',
       game_text:
         gameText,
 
@@ -1680,7 +1700,7 @@
   const columns = ["bet_id","accepted_date","graded_date","description","type","sport","league",
     "risk","to_win","status","comment","game_text","rotation","market","selection",
     "side","line","odds","period","leg_count","legs_json","parlay_team_count",
-    "expanded_text","raw_row","raw_selection","raw_detail_json","extraction_error","player","player_team","prop_type","is_live_bet"];
+    "expanded_text","raw_row","raw_selection","raw_detail_json","extraction_error","player","player_team","prop_type","is_live_bet","structure"];
   const ids = results.map(r => r.bet_id).filter(Boolean);
   const duplicateIds = ids.filter((id, i) => ids.indexOf(id) !== i);
   const errors = results.filter(r => r.extraction_error);

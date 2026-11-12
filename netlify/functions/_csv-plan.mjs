@@ -1,5 +1,5 @@
 import TeamMatching from '../../team-matching.mjs';
-import {recoverPlayerPropRow,liveClassification} from './_betonline-props.mjs';
+import {recoverPlayerPropRow,recoverCompoundRow,liveClassification} from './_betonline-props.mjs';
 import { csvRows, date, weekFor } from '../../csv-records.mjs';
 import { canonicalFields, normalizeBet, validateRecords, repairSavedMetadata } from './_bet-normalize.mjs';
 import { ownSport } from './_bet-sport.mjs';
@@ -51,7 +51,7 @@ function parse(row) {
   const refunded = ['PUSH','VOID','CANCELLED','CANCELED'].includes(status);
   const payout = refunded && /^[-–—]$/.test(String(row.to_win ?? '').trim()) ? 0 : row.to_win;
   const b = {betId:row.bet_id, acceptedDate, risk:amount(row.risk,'risk'), toWin:amount(payout,'to win'), status, betOnlineStatus:status};
-  for (const k of ['type','description','market','selection','side','period','graded_date','raw_row','game_text','sport','league','player','player_team','prop_type','raw_selection','expanded_text','raw_detail_json']) if (row[k] && row[k] !== 'N/A') b[k] = row[k];
+  for (const k of ['structure','type','description','market','selection','side','period','graded_date','raw_row','game_text','sport','league','player','player_team','prop_type','raw_selection','expanded_text','raw_detail_json']) if (row[k] && row[k] !== 'N/A') b[k] = row[k];
   for (const k of ['line','odds']) if (row[k] !== '' && row[k] != null) {
     b[k] = Number(row[k]); if (!Number.isFinite(b[k])) throw Error('Invalid '+k);
   }
@@ -119,15 +119,16 @@ export function makePlan(csv, weeks, choices = {}, matches = {}) {
     const item = {row:index+2,betId:row.bet_id || '',description:row.description || row.raw_row || '',action:'review'};
     try {
       if (counts.get(row.bet_id) > 1) throw Error('Duplicate Bet ID in this CSV');
-      const recoveredProp=recoverPlayerPropRow(row);
-      const recovered=recoveredProp||recoverTeamTotal(row);
+      const compound=recoverCompoundRow(row);
+      const recoveredProp=compound?null:recoverPlayerPropRow(row);
+      const recovered=compound||recoveredProp||recoverTeamTotal(row);
       const input=recovered||row;
       const b = parse(input), priorMatches = existing.get(b.betId) || [];
       if (priorMatches.length > 1) throw Error('This Bet ID is already saved in multiple weeks; resolve it before importing');
       const reusedDescription=recoverSavedDescription(input,b,priorMatches[0]?.bet);
       if (input.extraction_error&&!reusedDescription) throw Error('Exporter warning: '+input.extraction_error);
       if(reusedDescription)item.notice='Incomplete exporter description verified against the same saved Bet ID and wager terms; saved game details retained.';
-      if(recovered)item.notice=recoveredProp?'Player-prop fields verified against complete raw wager text.':'Team total recovered from the complete wager description.';
+      if(recovered)item.notice=compound?'Both same-game wager conditions verified against complete raw text.':recoveredProp?'Player-prop fields verified against complete raw wager text.':'Team total recovered from the complete wager description.';
       const prior = priorMatches[0], destination = prior ? {week:prior.week} : chooseWeek(b,weeks,Object.hasOwn(choices,b.betId)?choices[b.betId]:null);
       Object.assign(item,destination,{existing:!!prior,risk:b.risk,status:b.betOnlineStatus});
       if (!destination.week) return item;

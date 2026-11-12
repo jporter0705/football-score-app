@@ -1,8 +1,12 @@
 # Super Sports App — Master Project Reference
 
-**Owner:** Jeff Porter · **Reference revision:** 1.1 · **Updated:** November 12, 2026 (Pacific); original synthesis October 10
+**Owner:** Jeff Porter · **Reference revision:** 1.2 · **Updated:** November 12, 2026 (Pacific); original synthesis October 10
 
 This is the reusable project memory and development starting point. It consolidates product decisions, source inspection, release records, and project conversations. It is documentation, not a new feature specification or authorization to publish.
+
+## November 12 compound Future/Prop checkpoint
+
+Approved v4.8.11 adds narrow recovery for compact `player prop, to win: TEAM (AWAY @ HOME)` wagers in both exporter and importer. Preserve both conditions as same-game legs and the original Future/Prop source type. The older CSV is recoverable without rerunning the exporter. No private wager records were changed. See `2026-11-12-compound-prop-handoff.md` for verification and limitations.
 
 ## November 12 ingestion maintenance checkpoint
 
