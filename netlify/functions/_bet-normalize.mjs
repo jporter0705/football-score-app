@@ -1,8 +1,9 @@
 import TeamMatching from '../../team-matching.mjs';
+import {recoverPlayerProp,liveClassification} from './_betonline-props.mjs';
 import { canonicalSport, ownSport, normalizeParentSport } from './_bet-sport.mjs';
 
-const aliases={bet_id:'betId',accepted_date:'acceptedDate',graded_date:'gradedDate',to_win:'toWin',bet_online_status:'betOnlineStatus',raw_wager:'rawWager',raw_row:'rawRow',game_text:'gameText',leg_number:'legNumber',prop_type:'propType',espn_event_id:'espnEventId',away_team:'awayTeam',home_team:'homeTeam',event_date:'eventDate',event_time:'eventTime',event_start:'eventStart',leg_count:'legCount'};
-const metadata=['sport','league','espnEventId','awayTeam','homeTeam','player','propType','market','selection','description','eventDate','eventStart'];
+const aliases={bet_id:'betId',accepted_date:'acceptedDate',graded_date:'gradedDate',to_win:'toWin',bet_online_status:'betOnlineStatus',raw_wager:'rawWager',raw_row:'rawRow',game_text:'gameText',leg_number:'legNumber',prop_type:'propType',player_team:'playerTeam',is_live_bet:'isLiveBet',bet_online_type:'betOnlineType',expanded_text:'expandedText',raw_detail_json:'rawDetailJson',raw_selection:'rawSelection',espn_event_id:'espnEventId',away_team:'awayTeam',home_team:'homeTeam',event_date:'eventDate',event_time:'eventTime',event_start:'eventStart',leg_count:'legCount'};
+const metadata=['sport','league','espnEventId','awayTeam','homeTeam','player','playerTeam','propType','market','selection','description','eventDate','eventStart'];
 const clean=s=>String(s??'').replace(/½/g,'.5').replace(/¼/g,'.25').replace(/¾/g,'.75').replace(/\s+/g,' ').trim();
 const name=s=>clean(s).toLowerCase().replace(/[.'’]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
 export function canonicalFields(input={}){
@@ -78,7 +79,14 @@ function normalizeItem(input,parent={},previous={}){
   if(x.selection)x.selection=['spread','moneyline','ml','team_total'].includes(x.market)?TeamMatching.teamName(clean(x.selection)):clean(x.selection);return x;
 }
 export function normalizeBet(input,scores={},previous={}){
-  const incoming=canonicalFields(input);let x=normalizeItem(incoming,{},previous);
+  let incoming=canonicalFields(input);
+  const recovered=recoverPlayerProp(incoming);if(recovered)incoming={...incoming,...recovered};
+  if(/^live$/i.test(incoming.market||''))incoming.market='unknown';
+  let x=normalizeItem(incoming,{},previous);
+  x.isLiveBet=liveClassification(incoming,previous);
+  const priorType=previous.betOnlineType||previous.type;
+  const originalType=liveClassification(incoming)===null&&typeof previous.isLiveBet==='boolean'&&priorType?priorType:incoming.betOnlineType||incoming.type||priorType;
+  if(originalType)x.betOnlineType=originalType;
   const type=String(x.type||x.structure||'').toLowerCase();
   x.structure=/same.?game/.test(type)?'same_game_parlay':/teaser/.test(type)?'teaser':/parlay/.test(type)?'parlay':x.structure||(x.legs?.length>1?'parlay':'straight');
   const resolved=resolveMatch(x,scores);if(resolved&&!x.manualMatch)Object.assign(x,resolved);
