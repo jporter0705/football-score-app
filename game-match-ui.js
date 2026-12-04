@@ -7,12 +7,17 @@ function mountGameMatch(parent,target,options){
   if(target.manualMatch)add('p','Manually confirmed · ESPN '+target.manualMatch.eventId,panel);
   else if(target.matchedEventId)add('p','ESPN '+target.matchedEventId+' · You can change this match below.',panel);
   var label=add('label','ESPN Game ID or URL',panel),input=add('input','',label);input.type='text';input.inputMode='text';input.placeholder='401864523 or paste ESPN URL';input.autocomplete='off';input.maxLength=500;
+  var leagueCorrection=null;
+  if(options.allowLeagueCorrection&&target.canCorrectLeague){
+    var leagueLabel=add('label','',panel);leagueCorrection=add('input','',leagueLabel);leagueCorrection.type='checkbox';
+    add('span','Correct the recorded league to '+(target.sport==='NFL'?'College':'NFL')+' (only if the original game was misclassified).',leagueLabel);
+  }
   var find=add('button','Find Game',panel);find.type='button';var result=add('div','',panel);result.setAttribute('aria-live','polite');var sequence=0;
-  input.oninput=function(){sequence++;result.replaceChildren()};
+  input.oninput=function(){sequence++;result.replaceChildren()};if(leagueCorrection)leagueCorrection.onchange=input.oninput;
   find.onclick=async function(){
     if(options.isBusy())return;var seq=++sequence;find.disabled=true;options.setBusy(true);result.replaceChildren();add('p','Checking ESPN…',result);
     try{
-      var c=await options.find(input.value,target.key);if(seq!==sequence)return;result.replaceChildren();
+      var c=await options.find(input.value,target.key,!!(leagueCorrection&&leagueCorrection.checked));if(seq!==sequence)return;result.replaceChildren();
       var teams=c.event.competitions[0].competitors,away=teams.find(x=>x.homeAway==='away'),home=teams.find(x=>x.homeAway==='home');
       add('strong',away.team.displayName+' at '+home.team.displayName,result);
       add('p',new Date(c.event.date).toLocaleString([],{weekday:'short',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})+' · '+c.event.sport+' · ESPN '+c.event.id,result);

@@ -15,14 +15,22 @@ function midnightGameDetails(g,sp){
 }
 gameCard=function(g,sp){var key=sp+':'+g.id,linked=betsFor(g,sp).length;return '<div class="game '+(gs(g)==='in'?'live':'')+'" data-scoregame="'+esc(g.id)+'"><div class="gh"><div><div class="sub">'+(sp==='nfl'?'NFL':'College')+'</div><b>'+midnightMatchup(g,sp)+'</b></div><div class="game-actions"><button class="star '+(favs.has(key)?'on':'')+'" aria-label="'+(favs.has(key)?'Unstar game':'Star game')+'" data-key="'+esc(key)+'">'+(favs.has(key)?'★':'☆')+'</button><span class="pill '+(gs(g)==='in'?'livepill':'')+'">'+(gs(g)==='in'?'Live':gs(g)==='post'?'Final':'Upcoming')+'</span></div></div>'+midnightGameDetails(g,sp)+(linked?'<button class="bet-linked" onclick="goToBetsForGame(\''+esc(g.id)+'\')">'+linked+' bet'+(linked===1?'':'s')+' · view wagers</button>':'')+'</div>'};
 function midnightLegTeam(item,g){
-  if(!g)return null;var t=teams(g),candidates=[t.away,t.home].filter(Boolean);
-  var named=item.playerTeam||item.teamName||item.team||(!isPlayerProp(item)?item.selection:'');
-  var matched=candidates.filter(function(c){return named&&canonicalTeamMatch(c,named)});if(matched.length===1)return matched[0];
-  if(!isPlayerProp(item))return null;
-  var sum=summaryFor(g.id,item.sport),ids=[];
-  ((sum&&sum.boxscore&&sum.boxscore.players)||[]).forEach(function(group){(group.statistics||[]).forEach(function(cat){(cat.athletes||[]).forEach(function(a){if(playerNameMatches(a.athlete&&a.athlete.displayName,item.player))ids.push(String(group.team&&group.team.id))})})});
-  ((sum&&sum.rosters)||[]).forEach(function(group){(group.roster||[]).forEach(function(a){if(playerNameMatches(a.athlete&&a.athlete.displayName,item.player))ids.push(String(group.team&&group.team.id))})});
-  matched=candidates.filter(function(c){return ids.includes(String(c.team&&c.team.id))});return matched.length===1?matched[0]:null;
+  if(!g)return null;var t=teams(g),candidates=[t.away,t.home].filter(Boolean),sp=TeamMatching.sport(item.sport||item.league)||(/~l:28~/.test(g.uid||'')?'NFL':'College');
+  if(isPlayerProp(item)){
+    var evidence=playerGameEvidence(item,g);
+    // A supplied team is useful before kickoff, but cannot contradict verified identity.
+    if(evidence.verified){var verified=candidates.filter(c=>String(c.team&&c.team.id||c.id)===evidence.teamId);return verified.length===1?verified[0]:null}
+    if(!evidence.pending)return null;
+  }
+  var named=item.playerTeam||item.player_team||item.teamName||item.team||(!isPlayerProp(item)?item.selection:'');
+  var matched=candidates.filter(c=>named&&TeamMatching.teamMatches(c,named,sp));return matched.length===1?matched[0]:null;
+}
+function midnightScopeLabel(item){
+  if(fullGameScope(item))return '';
+  var scope=trackedPeriod(item);return ' · '+(scope?scope.label:'Period: '+String(item.scope||item.period||item.segment||'unverified'));
+}
+function midnightPropLogo(item,g){
+  var team=midnightLegTeam(item,g);return team&&team.team&&team.team.logo?'<img class="logo" alt="'+esc(team.team.displayName||'Team')+'" src="'+esc(team.team.logo)+'">':'';
 }
 function midnightFlowMatchup(g,sp){var t=teams(g);return '<span class="ticket-matchup">'+betTeamHtml(t.away,null,sp)+' <span class="matchup-at">at</span> '+betTeamHtml(t.home,null,sp)+'</span>'}
 function midnightTicketTitle(b){
@@ -68,7 +76,7 @@ function midnightLegProgress(item,g){
 }
 legHtml=function(l,b){var item=teamPointsItem(Object.assign({sport:b.sport},l)),g=legGame(l,b),st=legDisplayStatus(l,b),closed=['won','lost','push'].includes(st),team=midnightLegTeam(item,g),label={won:'Won',lost:'Lost',push:'Push',live:'Live',pending:'Upcoming',unavailable:'Review'}[st]||'Upcoming';
   var requirement=isPlayerProp(item)?propRequirement(item):item.market==='team_total'?item.selection+' — Team total '+item.side+' '+item.line:legRequirement(item);
-  var scopeLabel='';if(!fullGameScope(item)){var scope=trackedPeriod(item);if(scope&&scope.label){scopeLabel=' · '+scope.label;requirement+=scopeLabel;}}
+  var scopeLabel=midnightScopeLabel(item);requirement+=scopeLabel;
   var logo=team&&team.team&&team.team.logo?'<img class="logo" alt="'+esc(team.team.displayName||'Team')+'" src="'+esc(team.team.logo)+'">':'';
   var matchup=midnightLegMatchup(item,g),primary=matchup?'<span>'+matchup+esc(scopeLabel)+'</span>':logo+'<span>'+esc(requirement)+'</span>';
   return '<div class="leg"><div><div class="legmain">'+primary+'</div><div class="grading-evidence leg-progress">'+esc(midnightLegProgress(item,g))+'</div></div><div class="status-pack"><span class="legstatus '+st+'">'+label+'</span>'+(!closed?wagerBars(item,g):'')+'</div></div>';
@@ -77,7 +85,7 @@ betCard=function(b){var g=findGame(b),hasLegs=(b.legs||[]).length,closed=authori
   var linked=hasLegs?sortedLegs(b).map(function(l){return l.matchIssue?null:legGame(l,b)}).filter(Boolean):[],common=linked.length===hasLegs&&linked.length&&linked.every(function(x){return String(x.id)===String(linked[0].id)})?linked[0]:null;
   if(hasLegs)g=common;
   var title=hasLegs?midnightTicketTitle(b):compactBetLine(b,g,b.sport),prop=isPlayerProp(b)&&!hasLegs;
-  var pick=prop?'<div class="pick">'+esc(propRequirement(b))+'</div>':'';
+  var pick=prop?'<div class="pick legmain">'+midnightPropLogo(b,g)+'<span>'+esc(propRequirement(b)+midnightScopeLabel(b))+'</span></div>':'';
   var evidence=!hasLegs&&(closed||finalGame(g)||prop||!fullGameScope(b))?'<div class="grading-evidence">'+esc(gradingEvidence(b,g))+'</div>':'';
   var html='<div class="card '+(betState(b,g)==='live'?'live':'')+'" data-gameid="'+esc(g&&g.id||betGameId(b))+'"><div class="top"><div><b>'+title+'</b></div><div class="status-pack"><button class="status-button" aria-label="Change wager status" onclick="toggleM(\''+id+'\')">'+pill(b,g)+'</button>'+(!closed?wagerBars(b,g):'')+'</div></div>'+pick+'<div class="wager-meta-row"><span class="sub">'+esc(b.sport||'Other')+' · '+esc(displayBetType(b))+'</span><span class="money">'+resultsMoney(Number(b.risk||0))+' risk → '+resultsMoney(Number(b.toWin||0))+' to win</span></div>'+(hasLegs&&!g?'':midnightGameDetails(g,b.sport))+evidence+(hasLegs?'<button class="expand" aria-controls="'+legsId+'" onclick="toggleLegs(\''+legsId+'\')">'+hasLegs+' legs</button><div class="legs" id="'+legsId+'">'+(g?'<div class="ticket-shared-matchup">'+midnightFlowMatchup(g,b.sport)+'</div>':'')+sortedLegs(b).map(function(l){return legHtml(l,b)}).join('')+'</div>':'')+'<div class="manual" id="'+id+'">'+['won','lost','push','auto'].map(function(s){return '<button onclick="setOv(\''+esc(b.betId)+'\',\''+s+'\')">'+s.charAt(0).toUpperCase()+s.slice(1)+'</button>'}).join('')+'</div></div>';
   if(!canManualGrade(b,g))html=html.replace(/<button class="status-button"[^>]*>([\s\S]*?)<\/button>/,'<span>$1</span>').replace(/<div class="manual"[\s\S]*?<\/div>/,'');

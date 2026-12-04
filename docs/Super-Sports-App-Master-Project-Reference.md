@@ -1,8 +1,14 @@
 # Super Sports App — Master Project Reference
 
-**Owner:** Jeff Porter · **Reference revision:** 1.2 · **Updated:** November 12, 2026 (Pacific); original synthesis October 10
+**Owner:** Jeff Porter · **Reference revision:** 1.3 · **Updated:** December 3, 2026 (Pacific); original synthesis October 10
 
 This is the reusable project memory and development starting point. It consolidates product decisions, source inspection, release records, and project conversations. It is documentation, not a new feature specification or authorization to publish.
+
+## December 3 matching audit and approved v4.8.12 release
+
+Reviewed main `bd845983cf5591560fcddc92dd11b2d5dae32b93` (4.8.11). Existing ESPN ID/URL confirmation, team aliases, related-wager opt-in, and private preview/save safeguards remain in place. Approved changes: distinguish explicit Washington NFL/college names, allow explicitly reviewed cross-league corrections for saved straight wagers only, retain those corrections on compatible reimports, unify player identity/stat/logo evidence, and show scoped prop labels. Tests use synthetic events, existing regression fixtures and in-memory private storage; no ledger, scores, auth settings, history, icons or production data are changed.
+
+Still outstanding: durable, user-confirmed aliases by sport, ESPN season, team ID and athlete ID, revalidated against the relevant game roster (no reuse after team changes); cross-league corrections for compound tickets and new imports need individual-leg/parent reconciliation first. Keep unavailable or ambiguous statistics in review and preserve sportsbook settlement authority. Fantasy dashboard is a separate read-only feasibility track; no roster mutation or assumed supported private ESPN API. Reuse existing scoreboard status and possession when supplied, without guessing missing possession.
 
 ## November 12 compound Future/Prop checkpoint
 

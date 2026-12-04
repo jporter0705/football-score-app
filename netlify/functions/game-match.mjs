@@ -34,7 +34,8 @@ export default async request=>{
       const savedTargets=weeks.flatMap(w=>w.bets.flatMap(b=>targets(repairSavedMetadata(b,w.scores),w.scores)));
       const available=[...new Map((body.mode==='saved'?savedTargets:[...savedTargets,...plan.items.flatMap(i=>i.matchingTargets||[])]).map(t=>[t.key,t])).values()];
       const target=available.find(t=>t.key===body.targetKey);if(!target)throw Error('Preview the wager and choose its game first.');
-      const candidate=await findCandidate(body.input,target,summary),group=groupKey(target);
+      const correction=body.correctLeague===true;if(correction&&body.mode!=='saved')throw Error('Save the straight wager before correcting its league.');
+      const candidate=await findCandidate(body.input,target,summary,correction),group=correction?null:groupKey(target);
       const related=group?available.filter(t=>t.key!==target.key&&groupKey(t)===group):[];
       return json({...candidate,targetKey:target.key,confirmations:[{key:target.key,betId:target.betId,legNumber:target.legNumber,receipt:candidate.receipt,warnings:candidate.warnings},...related.map(t=>({key:t.key,betId:t.betId,legNumber:t.legNumber,...candidateFor(candidate.event,t)}))]});
     }

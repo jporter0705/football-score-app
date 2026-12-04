@@ -123,7 +123,7 @@ select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 <section id="allgames" class="view"></section>
 <section id="results" class="view"></section>
 </main>
-<footer>Refreshes only while app is visible • ESPN + BetOnline data • build v4.8.11</footer>
+<footer>Refreshes only while app is visible • ESPN + BetOnline data • build v4.8.12</footer>
 </div>
 <script>
 var S={collegeAll:[],collegeView:[],nfl:[],bets:[],week:null,lastUpdate:0,summaries:{}};
@@ -265,10 +265,11 @@ function gameProgress(g){
   return Math.max(0,Math.min(1,elapsed/3600));
 }
 function summaryFor(id,sp){return S.summaries[(sp==='NFL'?'NFL':'College')+':'+id]||S.summaries[id]||null}
-function findAthleteStat(summary,player,statType){
-  if(statType==='rushing_receiving_yards'){var rush=findAthleteStat(summary,player,'rushing_yards'),rec=findAthleteStat(summary,player,'receiving_yards');return rush==null||rec==null?null:rush+rec;}
+function findAthleteStat(summary,player,statType,identity){
+  if(statType==='rushing_receiving_yards'){var rush=findAthleteStat(summary,player,'rushing_yards',identity),rec=findAthleteStat(summary,player,'receiving_yards',identity);return rush==null||rec==null?null:rush+rec;}
   if(!summary||!player)return null;var target=norm(player),out=null;
   (summary.boxscore&&summary.boxscore.players||[]).forEach(function(team){
+    if(identity&&identity.verifiedTeamId&&String(team.team&&team.team.id)!==identity.verifiedTeamId)return;
     (team.statistics||[]).forEach(function(group){
       var idx=-1,keys={rushing_yards:['rushingyards','rushing yards','rush yds'],receiving_yards:['receivingyards','receiving yards','rec yds'],passing_yards:['passingyards','passing yards','pass yds'],receptions:['receptions','rec'],passing_interceptions:['interceptions'],passing_tds_gte:['passingtouchdowns','passing touchdowns','passing tds','td']};
       [group.keys,group.names,group.descriptions,group.labels].some(function(columns){
@@ -276,21 +277,21 @@ function findAthleteStat(summary,player,statType){
         return (keys[statType]||[]).some(function(k){idx=names.indexOf(k);return idx>=0});
       });
       if(idx<0)return;
-      (group.athletes||[]).forEach(function(a){var nm=norm(a.athlete&&(a.athlete.displayName||a.athlete.shortName||a.athlete.fullName));if(nm===target){var v=a.stats&&a.stats[idx];if(v!=null&&v!=='')out=Number(String(v).split('/')[0])}});
+      (group.athletes||[]).forEach(function(a){var nm=norm(a.athlete&&(a.athlete.displayName||a.athlete.shortName||a.athlete.fullName));if(identity&&identity.verifiedAthleteId?String(a.athlete&&a.athlete.id)===identity.verifiedAthleteId:nm===target){var v=a.stats&&a.stats[idx];if(v!=null&&v!=='')out=Number(String(v).split('/')[0])}});
     });
   });return isFinite(out)?out:null;
 }
-function touchdownCount(summary,player,type){
-  if(type==='passing_rushing_tds_gte'){var pass=touchdownCount(summary,player,'passing_tds'),rush=touchdownCount(summary,player,'rushing_tds');return pass==null||rush==null?null:pass+rush;}
+function touchdownCount(summary,player,type,identity){
+  if(type==='passing_rushing_tds_gte'){var pass=touchdownCount(summary,player,'passing_tds',identity),rush=touchdownCount(summary,player,'rushing_tds',identity);return pass==null||rush==null?null:pass+rush;}
   if(!summary||!player)return null;
   var category=String(type).replace(/_gte$/,''),counts={},seen=false,invalid=false;
   var groups={rushing:'rushingTouchdowns',receiving:'receivingTouchdowns',passing:'passingTouchdowns',kickReturns:'kickReturnTouchdowns',puntReturns:'puntReturnTouchdowns',defensive:'defensiveTouchdowns',interceptions:'interceptionTouchdowns'};
   var only={rushing_tds:'rushing',receiving_tds:'receiving',passing_tds:'passing'}[category];
-  (summary.boxscore&&summary.boxscore.players||[]).forEach(function(team){(team.statistics||[]).forEach(function(group){
+  (summary.boxscore&&summary.boxscore.players||[]).forEach(function(team){if(identity&&identity.verifiedTeamId&&String(team.team&&team.team.id)!==identity.verifiedTeamId)return;(team.statistics||[]).forEach(function(group){
     var kind=group.name;if(!groups[kind]||(only?kind!==only:kind==='passing'))return;
     var idx=-1;[group.keys,group.names].some(function(cols){idx=(cols||[]).map(function(k){return String(k).toLowerCase()}).indexOf(groups[kind].toLowerCase());return idx>=0});
     if(idx<0)idx=(group.labels||[]).indexOf('TD');
-    (group.athletes||[]).forEach(function(a){var name=a.athlete&&(a.athlete.displayName||a.athlete.fullName||a.athlete.shortName);if(typeof playerNameMatches==='function'?!playerNameMatches(name,player):norm(name)!==norm(player))return;
+    (group.athletes||[]).forEach(function(a){var name=a.athlete&&(a.athlete.displayName||a.athlete.fullName||a.athlete.shortName);if(identity&&identity.verifiedAthleteId?String(a.athlete&&a.athlete.id)!==identity.verifiedAthleteId:(typeof playerNameMatches==='function'?!playerNameMatches(name,player):norm(name)!==norm(player)))return;
       var raw=idx>=0&&a.stats?a.stats[idx]:null;if(raw==null||String(raw).trim()===''||!Number.isFinite(Number(raw))){invalid=true;return;}
       seen=true;counts[kind]=Number(raw);
     });
@@ -303,14 +304,14 @@ function isReversibleStat(type){return type==='rushing_yards'||type==='receiving
 function propEval(item,g){
   var type=item.propType||item.gradingType||'',sum=summaryFor(item.espnEventId||(g&&g.id),item.sport),line=Number(item.line),state=g?gs(g):'pre';
   if(type==='anytime_td'){
-    var td=touchdownCount(sum,item.player,type);
+    var td=touchdownCount(sum,item.player,type,item);
     if(td==null)return{status:state==='in'?'live':'unavailable',locked:false,value:null,target:1};
     if(td>=1)return{status:'won',locked:true,value:td,target:1};
     if(state==='post')return{status:'lost',locked:true,value:0,target:1};
     return{status:state==='in'?'live':'pending',locked:false,value:0,target:1};
   }
   var isTd=/^(total|rushing|receiving|passing|passing_rushing)_tds(?:_gte)?$/.test(type);
-  var v=isTd?touchdownCount(sum,item.player,type):findAthleteStat(sum,item.player,type);if(v==null)return{status:state==='in'?'live':'unavailable',locked:false,value:null,target:line};
+  var v=isTd?touchdownCount(sum,item.player,type,item):findAthleteStat(sum,item.player,type,item);if(v==null)return{status:state==='in'?'live':'unavailable',locked:false,value:null,target:line};
   var under=String(item.selection||item.side||'').toLowerCase().indexOf('under')>=0;
   if(type==='passing_tds_gte'||String(type).endsWith('_gte')){
     if(v>=line)return{status:'won',locked:true,value:v,target:line};

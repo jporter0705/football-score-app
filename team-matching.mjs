@@ -25,6 +25,11 @@ var TeamMatching=(function(){
     if(cache.size>=4096)cache.clear();cache.set(k,s);return s;
   }
   function teamMatches(c,value,sp){var t=c&&c.team||c||{},n=key(value,sp);if(!n)return false;
+    // A full Washington name is league evidence, not merely a city alias.
+    // Bare Washington is allowed only within the caller's verified league/pair.
+    var explicit=clean(value);
+    if(sp==='NFL'&&/^(?:washington |university of washington )?huskies$/.test(explicit))return false;
+    if(sp==='College'&&/^(?:washington )?(?:commanders|redskins|football team)$/.test(explicit))return false;
     // Mascot-only NCAA names are not identities, even when one happens to be in the pool.
     if(sp==='College'&&(mascots.includes(clean(value))||['osu','msu'].includes(clean(value))))return false;
     var vals=[t.location,t.displayName,t.shortDisplayName,t.abbreviation];if(sp!=='College')vals.push(t.name);

@@ -44,8 +44,14 @@ export function resolveMatch(item,scores={}){
 function normalizeItem(input,parent={},previous={}){
   // Fresh league evidence must not inherit an old match from another league.
   const incomingSport=ownSport(input),oldSport=ownSport(previous);
-  if(previous.manualMatch&&incomingSport&&incomingSport!==previous.manualMatch.sport)throw Error('A manually matched wager has conflicting league evidence. Review its game match.');
-  if(incomingSport&&oldSport&&incomingSport!==oldSport){
+  if(previous.manualMatch&&incomingSport&&incomingSport!==previous.manualMatch.sport){
+    if(previous.manualMatch.leagueCorrectionFrom!==incomingSport)throw Error('A manually matched wager has conflicting league evidence. Review its game match.');
+    const suppliedPair=TeamMatching.pair(input),suppliedDate=TeamMatching.eventDay(input),event=previous.manualMatch.event;
+    if(suppliedPair&&!TeamMatching.resolve([event],{sport:previous.manualMatch.sport,awayTeam:suppliedPair[0],homeTeam:suppliedPair[1]})||suppliedDate.provided&&suppliedDate.day!==TeamMatching.day(event?.date))throw Error('Reimport differs from the confirmed league correction. Review its game match.');
+    // A confirmed league correction outranks the original misclassification on reimport.
+    input={...input,sport:previous.manualMatch.sport,league:previous.manualMatch.sport==='NFL'?'NFL':'NCAA',awayTeam:previous.awayTeam,homeTeam:previous.homeTeam,eventDate:previous.eventDate};
+  }
+  if(!previous.manualMatch&&incomingSport&&oldSport&&incomingSport!==oldSport){
     previous={...previous};
     for(const key of ['sport','league','espnEventId','awayTeam','homeTeam','eventDate','eventStart'])delete previous[key];
   }

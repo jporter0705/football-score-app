@@ -50,7 +50,8 @@ function render(){
     if(item.changes?.length){const d=el('details','',card);el('summary','See changed fields',d);for(const k of item.changes)el('pre',k+': '+JSON.stringify(item.before[k]??null)+' → '+JSON.stringify(item.after[k]),d);}
     if(typeof mountGameMatch==='function')for(const target of item.matchingTargets||[])mountGameMatch(card,target,{
       isBusy:()=>busy,setBusy:v=>{busy=v;ready();},
-      find:(input,targetKey)=>api('/api/game-match',{action:'find',mode:savedMode?'saved':'csv',csv,choices,input,targetKey}),
+      allowLeagueCorrection:savedMode,
+      find:(input,targetKey,correctLeague)=>api('/api/game-match',{action:'find',mode:savedMode?'saved':'csv',csv,choices,input,targetKey,correctLeague}),
       onChoose:async selected=>{matches={...matches,...selected};await $('preview').onclick();}
     });
     if(item.after?.legs?.length){const d=el('details','',card);el('summary',item.after.legs.length+' legs',d);for(const leg of item.after.legs)el('p',leg.raw||[leg.selection,leg.side,leg.line,leg.period].filter(v=>v!=null&&v!=='').join(' '),d);}
